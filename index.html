@@ -1,74 +1,279 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#102b50">
-  <title>Find Available Ticket</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: Arial, sans-serif; background: #f3f6fb; color: #17243b; }
-    header { background: #102b50; color: white; padding: 22px 18px; }
-    .logo { font-size: 23px; font-weight: bold; color: #ffc928; }
-    header p { font-size: 12px; margin-top: 7px; color: #d5e1ef; }
-    main { max-width: 650px; margin: 25px auto; padding: 15px; }
-    .card { background: white; padding: 22px; border-radius: 16px; box-shadow: 0 5px 25px #142d5012; }
-    h2 { font-size: 20px; margin-bottom: 20px; }
-    label { display: block; font-size: 13px; font-weight: bold; margin: 15px 0 8px; }
-    select, input { width: 100%; padding: 14px; border: 1px solid #dce3ed; border-radius: 9px; font-size: 15px; background: white; }
-    button { width: 100%; padding: 15px; border: 0; border-radius: 9px; background: #ffc928; color: #142c4b; font-weight: bold; font-size: 16px; margin-top: 22px; cursor: pointer; }
-    .note { text-align: center; color: #718096; font-size: 12px; margin-top: 20px; line-height: 1.5; }
-    footer { text-align: center; padding: 25px; color: #8993a3; font-size: 12px; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#102b50">
+<title>Find Available Ticket</title>
+
+<style>
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  background: #f3f6fb;
+  color: #17243b;
+}
+
+header {
+  background: #102b50;
+  color: white;
+  padding: 22px 18px;
+}
+
+.logo {
+  font-size: 23px;
+  font-weight: bold;
+  color: #ffc928;
+}
+
+header p {
+  font-size: 12px;
+  margin-top: 7px;
+  color: #d5e1ef;
+}
+
+.status {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #ffc928;
+}
+
+main {
+  max-width: 650px;
+  margin: 25px auto;
+  padding: 15px;
+}
+
+.card {
+  background: white;
+  padding: 22px;
+  border-radius: 16px;
+  box-shadow: 0 5px 25px #142d5012;
+}
+
+h2 {
+  font-size: 20px;
+  margin-bottom: 20px;
+}
+
+label {
+  display: block;
+  font-size: 13px;
+  font-weight: bold;
+  margin: 15px 0 8px;
+}
+
+select, input {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid #dce3ed;
+  border-radius: 9px;
+  font-size: 15px;
+  background: white;
+}
+
+button {
+  width: 100%;
+  padding: 15px;
+  border: 0;
+  border-radius: 9px;
+  background: #ffc928;
+  color: #142c4b;
+  font-weight: bold;
+  font-size: 16px;
+  margin-top: 22px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: .6;
+}
+
+.note {
+  text-align: center;
+  color: #718096;
+  font-size: 12px;
+  margin-top: 20px;
+  line-height: 1.5;
+}
+
+.result {
+  display: none;
+  margin-top: 20px;
+  padding: 15px;
+  border-radius: 10px;
+  background: #f3f6fb;
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+footer {
+  text-align: center;
+  padding: 25px;
+  color: #8993a3;
+  font-size: 12px;
+}
+</style>
 </head>
+
 <body>
-  <header>
-    <div class="logo">🚆 Find Available Ticket</div>
-    <p>Bangladesh Railway Seat Monitoring</p>
-  </header>
 
-  <main>
-    <section class="card">
-      <h2>Find Your Available Seat</h2>
+<header>
+  <div class="logo">🚆 Find Available Ticket</div>
+  <p>Bangladesh Railway Seat Monitoring</p>
+  <div class="status" id="apiStatus">
+    ● Checking server...
+  </div>
+</header>
 
-      <form id="searchForm">
-        <label for="from">From Station</label>
-        <input id="from" type="text" placeholder="Enter departure station" required>
+<main>
+<section class="card">
 
-        <label for="to">To Station</label>
-        <input id="to" type="text" placeholder="Enter destination station" required>
+<h2>Find Your Available Seat</h2>
 
-        <label for="date">Journey Date</label>
-        <input id="date" type="date" required>
+<form id="searchForm">
 
-        <label for="class">Seat Class</label>
-        <select id="class">
-          <option value="">Any Class</option>
-          <option>Shovon</option>
-          <option>Shovon Chair</option>
-          <option>Snigdha</option>
-          <option>AC Seat</option>
-          <option>AC Berth</option>
-        </select>
+<label for="from">From Station</label>
+<input id="from" type="text"
+placeholder="Enter departure station" required>
 
-        <button type="submit">SEARCH AVAILABLE TICKETS</button>
-      </form>
+<label for="to">To Station</label>
+<input id="to" type="text"
+placeholder="Enter destination station" required>
 
-      <p class="note" id="message">Search interface ready. Live seat data will appear after an authorized railway data connection is configured.</p>
-    </section>
-  </main>
+<label for="date">Journey Date</label>
+<input id="date" type="date" required>
 
-  <footer>© 2026 Find Available Ticket</footer>
+<label for="class">Seat Class</label>
+<select id="class">
+<option value="">Any Class</option>
+<option value="SHOVAN">Shovon</option>
+<option value="S_CHAIR">Shovon Chair</option>
+<option value="SNIGDHA">Snigdha</option>
+<option value="AC_S">AC Seat</option>
+<option value="AC_B">AC Berth</option>
+</select>
 
-  <script>
-    const dateInput = document.getElementById("date");
-    dateInput.min = new Date().toISOString().split("T")[0];
+<button type="submit" id="searchBtn">
+SEARCH AVAILABLE TICKETS
+</button>
 
-    document.getElementById("searchForm").addEventListener("submit", function (event) {
-      event.preventDefault();
-      document.getElementById("message").textContent =
-        "The search form is ready, but live railway availability is not connected yet.";
-    });
-  </script>
+</form>
+
+<div class="result" id="result"></div>
+
+<p class="note" id="message">
+Connecting to server...
+</p>
+
+</section>
+</main>
+
+<footer>
+© 2026 Find Available Ticket
+</footer>
+
+<script>
+const API_URL =
+"https://find-available-ticket-api.onrender.com";
+
+const dateInput = document.getElementById("date");
+const message = document.getElementById("message");
+const result = document.getElementById("result");
+const apiStatus = document.getElementById("apiStatus");
+const searchBtn = document.getElementById("searchBtn");
+
+const today = new Date();
+dateInput.min = [
+  today.getFullYear(),
+  String(today.getMonth() + 1).padStart(2, "0"),
+  String(today.getDate()).padStart(2, "0")
+].join("-");
+
+async function checkAPI() {
+  try {
+    const response = await fetch(API_URL + "/api/status");
+    const data = await response.json();
+
+    if (response.ok && data.success) {
+      apiStatus.textContent = "● Server Connected";
+      apiStatus.style.color = "#4ade80";
+      message.textContent = "Server connection successful.";
+    } else {
+      throw new Error("Server error");
+    }
+  } catch (error) {
+    apiStatus.textContent = "● Server Offline";
+    apiStatus.style.color = "#ff7777";
+    message.textContent = "Unable to connect to server.";
+  }
+}
+
+document.getElementById("searchForm")
+.addEventListener("submit", async function(event) {
+
+  event.preventDefault();
+
+  const searchData = {
+    from: document.getElementById("from").value.trim(),
+    to: document.getElementById("to").value.trim(),
+    date: dateInput.value,
+    seatClass: document.getElementById("class").value
+  };
+
+  if (searchData.from.toLowerCase() ===
+      searchData.to.toLowerCase()) {
+    message.textContent =
+      "Departure and destination must be different.";
+    return;
+  }
+
+  searchBtn.disabled = true;
+  searchBtn.textContent = "PLEASE WAIT...";
+
+  result.style.display = "block";
+  result.textContent = "Checking search service...";
+
+  try {
+    const response = await fetch(
+      API_URL + "/api/search",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(searchData)
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Search service unavailable");
+    }
+
+    result.textContent = JSON.stringify(data, null, 2);
+
+  } catch (error) {
+    result.textContent =
+      "Search service is not configured yet. Backend connection is working, but the train search API needs to be created.";
+
+  } finally {
+    searchBtn.disabled = false;
+    searchBtn.textContent = "SEARCH AVAILABLE TICKETS";
+  }
+
+});
+
+checkAPI();
+</script>
+
 </body>
 </html>
