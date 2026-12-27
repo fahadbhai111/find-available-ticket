@@ -17,18 +17,49 @@ app.use(cors({
   credentials: true
 }));
 
-app.use(express.json());
+app.use(express.json({ limit: "20kb" }));
 
 const sessions = new Map();
 
-// Seat class codes: verify against the live Railway API.
 const SEAT_CLASSES = {
-  "Shovon": "SHOVAN",
+  "Shovon": "SHULOV",
   "Shovon Chair": "S_CHAIR",
   "Snigdha": "SNIGDHA",
   "AC Seat": "AC_S",
   "AC Berth": "AC_B"
 };
+
+// SAFE API ERROR MESSAGE
+function getSafeError(data) {
+  if (!data || typeof data !== "object") {
+    return "Railway API rejected the request";
+  }
+
+  const message =
+    data.message ||
+    data.msg ||
+    data.error_description ||
+    data.error;
+
+  if (typeof message === "string") {
+    return message.slice(0, 500);
+  }
+
+  if (Array.isArray(data.errors)) {
+    return data.errors
+      .map(item => typeof item === "string"
+        ? item
+        : item.message || item.msg || "Validation error")
+      .join("; ")
+      .slice(0, 500);
+  }
+
+  if (data.errors && typeof data.errors === "object") {
+    return JSON.stringify(data.errors).slice(0, 500);
+  }
+
+  return "Railway API rejected the request";
+}
 
 // HOME
 app.get("/", (req, res) => {
@@ -47,7 +78,7 @@ app.get("/api/status", (req, res) => {
   });
 });
 
-// GET SESSION
+// SESSION
 function getSession(req) {
   const cookie = req.headers.cookie || "";
   const match = cookie.match(/fat_session=([^;]+)/);
@@ -64,7 +95,6 @@ function getSession(req) {
   return session;
 }
 
-// SESSION CHECK
 app.get("/api/session", (req, res) => {
   res.json({
     success: true,
@@ -74,7 +104,7 @@ app.get("/api/session", (req, res) => {
 
 // RAILWAY LOGIN
 app.post("/api/login", async (req, res) => {
-  console.log("RAILWAY LOGIN REQUEST STARTED");
+  console.log("LOGIN REQUEST STARTED");
 
   try {
     const { mobile_number, password } = req.body || {};
@@ -86,7 +116,7 @@ app.post("/api/login", async (req, res) => {
       });
     }
 
-    console.log("Connecting to Railway login API...");
+    console.log("Calling Railway authentication API");
 
     const response = await fetch(
       `${API}/app/auth/sign-in`,
@@ -94,29 +124,43 @@ app.post("/api/login", async (req, res) => {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Accept": "application/json"
+          "Accept": "application/json",
+          "User-Agent": "Mozilla/5.0"
         },
         body: JSON.stringify({
-          mobile_number,
-          password
+          mobile_number: String(mobile_number).trim(),
+          password: String(password)
         }),
-        signal: AbortSignal.timeout(20000)
+        signal: AbortSignal.timeout(25000)
       }
     );
 
-    console.log(
-      "RAILWAY LOGIN HTTP STATUS:",
-      response.status
-    );
+    const raw = await response.text();
 
-    const data = await response.json().catch(() => ({}));
+    let data = {};
+
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      data = {};
+    }
+
+    console.log("RAILWAY HTTP STATUS:", response.status);
 
     if (!response.ok) {
-      console.log("RAILWAY LOGIN REJECTED");
+      const safeMessage = getSafeError(data);
 
-      return res.status(401).json({
+      console.log("LOGIN REJECTED:", {
+        status: response.status,
+        message: safeMessage,
+        responseKeys: Object.keys(data)
+      });
+
+      return res.status(502).json({
         success: false,
-        message: "Railway login failed. Check account or API response."
+        message: "Railway login rejected",
+        details: safeMessage,
+        railwayStatus: response.status
       });
     }
 
@@ -126,7 +170,7 @@ app.post("/api/login", async (req, res) => {
       data.data?.access_token;
 
     if (!token) {
-      console.log("RAILWAY TOKEN NOT FOUND");
+      console.log("TOKEN NOT FOUND");
 
       return res.status(502).json({
         success: false,
@@ -157,23 +201,14 @@ app.post("/api/login", async (req, res) => {
     });
 
   } catch (error) {
-    console.error(
-      "LOGIN ERROR:",
-      error.name,
-      error.message
-    );
+    console.error("LOGIN ERROR:", error.name, error.message);
 
-    if (error.name === "TimeoutError" ||
-        error.name === "AbortError") {
-      return res.status(504).json({
-        success: false,
-        message: "Railway login timed out. Try again."
-      });
-    }
-
-    return res.status(500).json({
+    return res.status(
+      error.name === "TimeoutError" ? 504 : 500
+    ).json({
       success: false,
-      message: "Railway connection error"
+      message: "Railway connection error",
+      details: error.name
     });
   }
 });
@@ -211,15 +246,24 @@ async function railwayRequest(path, token, params = {}) {
   const response = await fetch(url, {
     headers: {
       "Accept": "application/json",
-      "Authorization": `Bearer ${token}`
+      "Authorization": `Bearer ${token}`,
+      "User-Agent": "Mozilla/5.0"
     },
     signal: AbortSignal.timeout(25000)
   });
 
-  const data = await response.json().catch(() => ({}));
+  const raw = await response.text();
+
+  let data = {};
+
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    data = {};
+  }
 
   if (!response.ok) {
-    const error = new Error("Railway API request failed");
+    const error = new Error(getSafeError(data));
     error.status = response.status;
     throw error;
   }
@@ -227,7 +271,7 @@ async function railwayRequest(path, token, params = {}) {
   return data;
 }
 
-// AVAILABLE SEAT SEARCH
+// SEARCH AVAILABLE SEATS
 app.post("/api/search", async (req, res) => {
   console.log("TRAIN SEARCH STARTED");
 
@@ -253,17 +297,18 @@ app.post("/api/search", async (req, res) => {
     if (from.trim().toLowerCase() === to.trim().toLowerCase()) {
       return res.status(400).json({
         success: false,
-        message: "From and To must be different"
+        message: "Stations must be different"
       });
     }
 
-    let classes;
+    const classes =
+      !seatClass || seatClass === "Any Class"
+        ? Object.entries(SEAT_CLASSES)
+        : SEAT_CLASSES[seatClass]
+          ? [[seatClass, SEAT_CLASSES[seatClass]]]
+          : null;
 
-    if (!seatClass || seatClass === "Any Class") {
-      classes = Object.entries(SEAT_CLASSES);
-    } else if (SEAT_CLASSES[seatClass]) {
-      classes = [[seatClass, SEAT_CLASSES[seatClass]]];
-    } else {
+    if (!classes) {
       return res.status(400).json({
         success: false,
         message: "Invalid seat class"
@@ -273,7 +318,7 @@ app.post("/api/search", async (req, res) => {
     const results = new Map();
 
     for (const [className, classCode] of classes) {
-      console.log("SEARCHING CLASS:", className);
+      console.log("SEARCHING:", className);
 
       const searchData = await railwayRequest(
         "/app/bookings/search-trips-v2",
@@ -291,15 +336,13 @@ app.post("/api/search", async (req, res) => {
       console.log("TRAINS FOUND:", trains.length);
 
       for (const train of trains) {
-        const seatTypes = train.seat_types || [];
-
-        for (const seatType of seatTypes) {
+        for (const seatType of (train.seat_types || [])) {
           const tripId = seatType.trip_id;
           const routeId = seatType.trip_route_id;
 
           if (!tripId || !routeId) continue;
 
-          const key = `${tripId}_${routeId}`;
+          const key = `${tripId}_${routeId}_${classCode}`;
 
           if (results.has(key)) continue;
 
@@ -337,8 +380,7 @@ app.post("/api/search", async (req, res) => {
                 train.departure_date_time || "",
               arrivalTime:
                 train.arrival_date_time || "",
-              seatClass:
-                seatType.type || className,
+              seatClass: className,
               availableCount: availableSeats.length,
               availableSeats
             });
@@ -349,10 +391,7 @@ app.post("/api/search", async (req, res) => {
 
     const availableTrains = [...results.values()];
 
-    console.log(
-      "AVAILABLE TRAINS:",
-      availableTrains.length
-    );
+    console.log("AVAILABLE TRAINS:", availableTrains.length);
 
     return res.json({
       success: true,
@@ -364,28 +403,17 @@ app.post("/api/search", async (req, res) => {
     });
 
   } catch (error) {
-    console.error(
-      "SEARCH ERROR:",
-      error.status || "",
-      error.message
-    );
-
-    if (error.status === 401) {
-      return res.status(401).json({
-        success: false,
-        message: "Railway login expired. Please login again."
-      });
-    }
+    console.error("SEARCH ERROR:", error.status || "", error.message);
 
     return res.status(502).json({
       success: false,
       message: "Live Railway search failed",
-      errorCode: error.status || "NETWORK_ERROR"
+      details: error.message
     });
   }
 });
 
-// SERVER START
+// SERVER
 app.listen(PORT, "0.0.0.0", () => {
   console.log(
     "Find Available Ticket backend running on port " + PORT
