@@ -8,268 +8,267 @@
 <title>Find Available Ticket</title>
 
 <style>
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-body {
-  font-family: Arial, sans-serif;
-  background: #f3f6fb;
-  color: #17243b;
-}
-
-header {
-  background: #102b50;
-  color: white;
-  padding: 22px 18px;
-}
-
-.logo {
-  font-size: 23px;
-  font-weight: bold;
-  color: #ffc928;
-}
-
-header p {
-  font-size: 12px;
-  margin-top: 7px;
-  color: #d5e1ef;
-}
-
-.status {
-  margin-top: 12px;
-  font-size: 12px;
-  color: #ffc928;
-}
-
-main {
-  max-width: 650px;
-  margin: 25px auto;
-  padding: 15px;
-}
-
-.card {
-  background: white;
-  padding: 22px;
-  border-radius: 16px;
-  box-shadow: 0 5px 25px #142d5012;
-}
-
-h2 {
-  font-size: 20px;
-  margin-bottom: 20px;
-}
-
-label {
-  display: block;
-  font-size: 13px;
-  font-weight: bold;
-  margin: 15px 0 8px;
-}
-
-select, input {
-  width: 100%;
-  padding: 14px;
-  border: 1px solid #dce3ed;
-  border-radius: 9px;
-  font-size: 15px;
-  background: white;
-}
-
-button {
-  width: 100%;
-  padding: 15px;
-  border: 0;
-  border-radius: 9px;
-  background: #ffc928;
-  color: #142c4b;
-  font-weight: bold;
-  font-size: 16px;
-  margin-top: 22px;
-  cursor: pointer;
-}
-
-button:disabled {
-  opacity: .6;
-}
-
-.note {
-  text-align: center;
-  color: #718096;
-  font-size: 12px;
-  margin-top: 20px;
-  line-height: 1.5;
-}
-
-.result {
-  display: none;
-  margin-top: 20px;
-  padding: 15px;
-  border-radius: 10px;
-  background: #f3f6fb;
-  font-size: 14px;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
-
-footer {
-  text-align: center;
-  padding: 25px;
-  color: #8993a3;
-  font-size: 12px;
-}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;background:#f3f6fb;color:#17243b}
+header{background:#102b50;color:white;padding:22px 18px}
+.logo{font-size:23px;font-weight:bold;color:#ffc928}
+header p{font-size:12px;margin-top:7px;color:#d5e1ef}
+.status{margin-top:12px;font-size:12px;color:#ffc928}
+main{max-width:650px;margin:25px auto;padding:15px}
+.card{background:white;padding:22px;border-radius:16px;box-shadow:0 5px 25px #142d5012;margin-bottom:18px}
+h2{font-size:20px;margin-bottom:18px}
+label{display:block;font-size:13px;font-weight:bold;margin:15px 0 8px}
+input,select{width:100%;padding:14px;border:1px solid #dce3ed;border-radius:9px;font-size:15px;background:white}
+button{width:100%;padding:15px;border:0;border-radius:9px;background:#ffc928;color:#142c4b;font-weight:bold;font-size:15px;margin-top:18px;cursor:pointer}
+button:disabled{opacity:.6}
+.secondary{background:#102b50;color:white}
+.hidden{display:none}
+.note{text-align:center;color:#718096;font-size:12px;margin-top:18px;line-height:1.5}
+.result{margin-top:18px}
+.train{padding:15px;border:1px solid #e0e6ef;border-radius:12px;margin-top:12px;background:#fff}
+.train h3{font-size:16px;color:#102b50;margin-bottom:10px}
+.train p{font-size:13px;line-height:1.8;color:#46546a}
+.count{font-size:20px;font-weight:bold;color:#16834b}
+.error{color:#d33}
+.success{color:#16834b}
+footer{text-align:center;padding:25px;color:#8993a3;font-size:12px}
 </style>
 </head>
 
 <body>
 
 <header>
-  <div class="logo">🚆 Find Available Ticket</div>
-  <p>Bangladesh Railway Seat Monitoring</p>
-  <div class="status" id="apiStatus">
-    ● Checking server...
-  </div>
+<div class="logo">🚆 Find Available Ticket</div>
+<p>Bangladesh Railway Seat Monitoring</p>
+<div class="status" id="apiStatus">● Checking server...</div>
 </header>
 
 <main>
-<section class="card">
 
+<section class="card" id="loginCard">
+<h2>🔐 Railway Account Login</h2>
+
+<form id="loginForm">
+<label>Mobile Number</label>
+<input id="mobile" type="tel" placeholder="Railway account mobile number" required>
+
+<label>Password</label>
+<input id="password" type="password" placeholder="Railway password" required>
+
+<button id="loginBtn" type="submit">CONNECT RAILWAY ACCOUNT</button>
+</form>
+
+<p class="note">Your password is sent to the backend for authentication. Never share it with anyone.</p>
+</section>
+
+<section class="card hidden" id="accountCard">
+<h2>✅ Railway Account Connected</h2>
+<p class="success">Your Railway account is connected.</p>
+<button class="secondary" id="logoutBtn">LOGOUT</button>
+</section>
+
+<section class="card">
 <h2>Find Your Available Seat</h2>
 
 <form id="searchForm">
 
-<label for="from">From Station</label>
-<input id="from" type="text"
-placeholder="Enter departure station" required>
+<label>From Station</label>
+<input id="from" type="text" placeholder="Example: Dhaka" required>
 
-<label for="to">To Station</label>
-<input id="to" type="text"
-placeholder="Enter destination station" required>
+<label>To Station</label>
+<input id="to" type="text" placeholder="Example: Joydebpur" required>
 
-<label for="date">Journey Date</label>
+<label>Journey Date</label>
 <input id="date" type="date" required>
 
-<label for="class">Seat Class</label>
+<label>Seat Class</label>
 <select id="class">
-<option value="">Any Class</option>
-<option value="SHOVAN">Shovon</option>
-<option value="S_CHAIR">Shovon Chair</option>
-<option value="SNIGDHA">Snigdha</option>
-<option value="AC_S">AC Seat</option>
-<option value="AC_B">AC Berth</option>
+<option value="Any Class">Any Class</option>
+<option value="Shovon">Shovon</option>
+<option value="Shovon Chair">Shovon Chair</option>
+<option value="Snigdha">Snigdha</option>
+<option value="AC Seat">AC Seat</option>
+<option value="AC Berth">AC Berth</option>
 </select>
 
-<button type="submit" id="searchBtn">
-SEARCH AVAILABLE TICKETS
-</button>
-
+<button type="submit" id="searchBtn">SEARCH AVAILABLE SEATS</button>
 </form>
 
 <div class="result" id="result"></div>
-
-<p class="note" id="message">
-Connecting to server...
-</p>
-
+<p class="note" id="message">Connect your Railway account before searching.</p>
 </section>
+
 </main>
 
-<footer>
-© 2026 Find Available Ticket
-</footer>
+<footer>© 2026 Find Available Ticket</footer>
 
 <script>
-const API_URL =
-"https://find-available-ticket-api.onrender.com";
+const API_URL = "https://find-available-ticket-api.onrender.com";
 
-const dateInput = document.getElementById("date");
-const message = document.getElementById("message");
-const result = document.getElementById("result");
-const apiStatus = document.getElementById("apiStatus");
-const searchBtn = document.getElementById("searchBtn");
+const $ = id => document.getElementById(id);
+
+const loginCard = $("loginCard");
+const accountCard = $("accountCard");
+const result = $("result");
+const message = $("message");
 
 const today = new Date();
-dateInput.min = [
-  today.getFullYear(),
-  String(today.getMonth() + 1).padStart(2, "0"),
-  String(today.getDate()).padStart(2, "0")
+$("date").min = [
+today.getFullYear(),
+String(today.getMonth()+1).padStart(2,"0"),
+String(today.getDate()).padStart(2,"0")
 ].join("-");
 
-async function checkAPI() {
-  try {
-    const response = await fetch(API_URL + "/api/status");
-    const data = await response.json();
+async function api(path, options={}) {
+const response = await fetch(API_URL + path, {
+...options,
+credentials:"include",
+headers:{
+"Content-Type":"application/json",
+...(options.headers || {})
+}
+});
 
-    if (response.ok && data.success) {
-      apiStatus.textContent = "● Server Connected";
-      apiStatus.style.color = "#4ade80";
-      message.textContent = "Server connection successful.";
-    } else {
-      throw new Error("Server error");
-    }
-  } catch (error) {
-    apiStatus.textContent = "● Server Offline";
-    apiStatus.style.color = "#ff7777";
-    message.textContent = "Unable to connect to server.";
-  }
+const data = await response.json().catch(()=>({}));
+if(!response.ok) {
+throw new Error(data.message || "Request failed");
+}
+return data;
 }
 
-document.getElementById("searchForm")
-.addEventListener("submit", async function(event) {
+async function checkAPI(){
+try{
+const data = await api("/api/status");
+$("apiStatus").textContent = "● Server Connected";
+$("apiStatus").style.color="#4ade80";
 
-  event.preventDefault();
+const session = await api("/api/session");
+showLoginState(session.loggedIn);
 
-  const searchData = {
-    from: document.getElementById("from").value.trim(),
-    to: document.getElementById("to").value.trim(),
-    date: dateInput.value,
-    seatClass: document.getElementById("class").value
-  };
+}catch(error){
+$("apiStatus").textContent="● Server Offline";
+$("apiStatus").style.color="#ff7777";
+message.textContent="Unable to connect to server.";
+}
+}
 
-  if (searchData.from.toLowerCase() ===
-      searchData.to.toLowerCase()) {
-    message.textContent =
-      "Departure and destination must be different.";
-    return;
-  }
+function showLoginState(loggedIn){
+loginCard.classList.toggle("hidden",loggedIn);
+accountCard.classList.toggle("hidden",!loggedIn);
+}
 
-  searchBtn.disabled = true;
-  searchBtn.textContent = "PLEASE WAIT...";
+$("loginForm").addEventListener("submit",async e=>{
+e.preventDefault();
 
-  result.style.display = "block";
-  result.textContent = "Checking search service...";
+const btn=$("loginBtn");
+btn.disabled=true;
+btn.textContent="CONNECTING...";
 
-  try {
-    const response = await fetch(
-      API_URL + "/api/search",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(searchData)
-      }
-    );
+try{
+const data=await api("/api/login",{
+method:"POST",
+body:JSON.stringify({
+mobile_number:$("mobile").value.trim(),
+password:$("password").value
+})
+});
 
-    const data = await response.json();
+showLoginState(true);
+$("password").value="";
+message.textContent=data.message;
 
-    if (!response.ok) {
-      throw new Error(data.message || "Search service unavailable");
-    }
+}catch(error){
+message.textContent=error.message;
+$("password").value="";
+}finally{
+btn.disabled=false;
+btn.textContent="CONNECT RAILWAY ACCOUNT";
+}
+});
 
-    result.textContent = JSON.stringify(data, null, 2);
+$("logoutBtn").addEventListener("click",async()=>{
+try{
+await api("/api/logout",{method:"POST"});
+showLoginState(false);
+result.innerHTML="";
+message.textContent="Logged out successfully.";
+}catch(error){
+message.textContent=error.message;
+}
+});
 
-  } catch (error) {
-    result.textContent =
-      "Search service is not configured yet. Backend connection is working, but the train search API needs to be created.";
+$("searchForm").addEventListener("submit",async e=>{
+e.preventDefault();
 
-  } finally {
-    searchBtn.disabled = false;
-    searchBtn.textContent = "SEARCH AVAILABLE TICKETS";
-  }
+const from=$("from").value.trim();
+const to=$("to").value.trim();
 
+if(from.toLowerCase()===to.toLowerCase()){
+message.textContent="Departure and destination must be different.";
+return;
+}
+
+const btn=$("searchBtn");
+btn.disabled=true;
+btn.textContent="SEARCHING...";
+
+result.innerHTML="";
+message.textContent="Checking live seat availability...";
+
+try{
+const data=await api("/api/search",{
+method:"POST",
+body:JSON.stringify({
+from,
+to,
+date:$("date").value,
+seatClass:$("class").value
+})
+});
+
+if(!data.success) throw new Error(data.message);
+
+if(!data.availableTrains || data.availableTrains.length===0){
+result.textContent="No available seats found.";
+message.textContent=data.message || "";
+return;
+}
+
+const heading=document.createElement("h3");
+heading.textContent=`${data.total} trains with available seats`;
+result.appendChild(heading);
+
+data.availableTrains.forEach(train=>{
+const card=document.createElement("div");
+card.className="train";
+
+const title=document.createElement("h3");
+title.textContent=train.trainName;
+
+const count=document.createElement("div");
+count.className="count";
+count.textContent=`${train.availableCount} Seats Available`;
+
+const details=document.createElement("p");
+details.textContent=
+`Class: ${train.seatClass || "N/A"}
+Departure: ${train.departureTime || "N/A"}
+Arrival: ${train.arrivalTime || "N/A"}
+Seat Numbers: ${(train.availableSeats || []).join(", ") || "N/A"}`;
+
+card.append(title,count,details);
+result.appendChild(card);
+});
+
+message.textContent="Live search completed.";
+
+}catch(error){
+message.textContent=error.message;
+result.textContent="";
+}finally{
+btn.disabled=false;
+btn.textContent="SEARCH AVAILABLE SEATS";
+}
 });
 
 checkAPI();
