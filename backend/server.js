@@ -6,15 +6,68 @@ const crypto = require("crypto");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+const API = "https://railspaapi.shohoz.com/v1.0";
+const FRONTEND =
+  process.env.FRONTEND_URL ||
+  "https://find-available-ticket.onrender.com";
+
 app.use(cors({
-  origin: process.env.FRONTEND_URL ||
-    "https://find-available-ticket.onrender.com",
+  origin: FRONTEND,
   credentials: true
 }));
 
 app.use(express.json());
 
 const sessions = new Map();
+
+const SEAT_CLASSES = {
+  "Shovon": "SHULOV",
+  "Shovon Chair": "S_CHAIR",
+  "Snigdha": "SNIGDHA",
+  "AC Seat": "AC_S",
+  "AC Berth": "AC_B"
+};
+
+function getSession(req) {
+  const cookie = req.headers.cookie || "";
+  const match = cookie.match(/fat_session=([^;]+)/);
+  if (!match) return null;
+
+  const session = sessions.get(match[1]);
+
+  if (!session || session.expiresAt < Date.now()) {
+    sessions.delete(match[1]);
+    return null;
+  }
+
+  return session;
+}
+
+async function railwayRequest(path, token, params = {}) {
+  const url = new URL(API + path);
+
+  Object.entries(params).forEach(([key, value]) => {
+    url.searchParams.set(key, value);
+  });
+
+  const response = await fetch(url, {
+    headers: {
+      "Accept": "application/json",
+      "Authorization": `Bearer ${token}`
+    },
+    signal: AbortSignal.timeout(25000)
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    const error = new Error("Railway API request failed");
+    error.status = response.status;
+    throw error;
+  }
+
+  return data;
+}
 
 // HOME
 app.get("/", (req, res) => {
@@ -25,11 +78,19 @@ app.get("/", (req, res) => {
   });
 });
 
-// API STATUS
+// STATUS
 app.get("/api/status", (req, res) => {
   res.json({
     success: true,
     message: "Backend Connected"
+  });
+});
+
+// CHECK LOGIN
+app.get("/api/session", (req, res) => {
+  res.json({
+    success: true,
+    loggedIn: !!getSession(req)
   });
 });
 
@@ -46,7 +107,7 @@ app.post("/api/login", async (req, res) => {
     }
 
     const response = await fetch(
-      "https://railspaapi.shohoz.com/v1.0/app/auth/sign-in",
+      `${API}/app/auth/sign-in`,
       {
         method: "POST",
         headers: {
@@ -56,16 +117,17 @@ app.post("/api/login", async (req, res) => {
         body: JSON.stringify({
           mobile_number,
           password
-        })
+        }),
+        signal: AbortSignal.timeout(25000)
       }
     );
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      return res.status(response.status).json({
+      return res.status(401).json({
         success: false,
-        message: "Railway login failed"
+        message: "Railway login failed. Check account details."
       });
     }
 
@@ -85,16 +147,25 @@ app.post("/api/login", async (req, res) => {
 
     sessions.set(sessionId, {
       token,
-      createdAt: Date.now()
+      expiresAt: Date.now() + 60 * 60 * 1000
+    });
+
+    res.cookie("fat_session", sessionId, {
+      httpOnly: true,
+      secure: true,
+      sameSite: "none",
+      maxAge: 60 * 60 * 1000,
+      path: "/"
     });
 
     res.json({
       success: true,
-      message: "Railway account connected",
-      sessionId
+      message: "Railway account connected"
     });
 
   } catch (error) {
+    console.error("LOGIN ERROR:", error.message);
+
     res.status(500).json({
       success: false,
       message: "Railway connection error"
@@ -102,15 +173,36 @@ app.post("/api/login", async (req, res) => {
   }
 });
 
-// TRAIN SEARCH
+// LOGOUT
+app.post("/api/logout", (req, res) => {
+  const cookie = req.headers.cookie || "";
+  const match = cookie.match(/fat_session=([^;]+)/);
+
+  if (match) sessions.delete(match[1]);
+
+  res.clearCookie("fat_session", {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/"
+  });
+
+  res.json({ success: true });
+});
+
+// SEARCH AVAILABLE SEATS
 app.post("/api/search", async (req, res) => {
   try {
-    const {
-      from,
-      to,
-      date,
-      seatClass
-    } = req.body;
+    const session = getSession(req);
+
+    if (!session) {
+      return res.status(401).json({
+        success: false,
+        message: "Please connect your Railway account first"
+      });
+    }
+
+    const { from, to, date, seatClass } = req.body;
 
     if (!from || !to || !date) {
       return res.status(400).json({
@@ -119,33 +211,123 @@ app.post("/api/search", async (req, res) => {
       });
     }
 
-    if (from.trim().toLowerCase() ===
-        to.trim().toLowerCase()) {
+    if (from.trim().toLowerCase() === to.trim().toLowerCase()) {
       return res.status(400).json({
         success: false,
-        message: "Departure and destination must be different"
+        message: "From and To must be different"
       });
     }
 
-    // Live railway availability integration
-    // is not configured yet.
+    const classes =
+      !seatClass || seatClass === "Any Class"
+        ? Object.entries(SEAT_CLASSES)
+        : [[seatClass, SEAT_CLASSES[seatClass]]];
 
-    return res.status(503).json({
-      success: false,
-      message: "Live seat availability is not configured",
-      search: {
-        from,
-        to,
-        date,
-        seatClass: seatClass || "Any Class"
-      },
-      availableTrains: []
+    if (classes.some(([name, code]) => !code)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid seat class"
+      });
+    }
+
+    const results = new Map();
+
+    // Search each requested class
+    for (const [className, classCode] of classes) {
+      const searchData = await railwayRequest(
+        "/app/bookings/search-trips-v2",
+        session.token,
+        {
+          from_city: from.trim(),
+          to_city: to.trim(),
+          date_of_journey: date,
+          seat_class: classCode
+        }
+      );
+
+      const trains = searchData.data?.trains || [];
+
+      for (const train of trains) {
+        const seatTypes = train.seat_types || [];
+
+        for (const seatType of seatTypes) {
+          const tripId = seatType.trip_id;
+          const routeId = seatType.trip_route_id;
+
+          if (!tripId || !routeId) continue;
+
+          const key = `${tripId}_${routeId}`;
+
+          if (results.has(key)) continue;
+
+          const layoutData = await railwayRequest(
+            "/app/bookings/seat-layout",
+            session.token,
+            {
+              trip_id: tripId,
+              trip_route_id: routeId
+            }
+          );
+
+          const layouts =
+            layoutData.data?.seatLayout || [];
+
+          let availableSeats = [];
+
+          for (const layout of layouts) {
+            for (const row of (layout.layout || [])) {
+              for (const seat of row) {
+                if (Number(seat.seat_availability) === 1) {
+                  availableSeats.push(seat.seat_number);
+                }
+              }
+            }
+          }
+
+          // Only show seats that are actually available
+          if (availableSeats.length > 0) {
+            results.set(key, {
+              trainName:
+                train.trip_number ||
+                train.train_name ||
+                "Train",
+              departureTime: train.departure_date_time || "",
+              arrivalTime: train.arrival_date_time || "",
+              seatClass:
+                seatType.type || className,
+              availableCount: availableSeats.length,
+              availableSeats
+            });
+          }
+        }
+      }
+    }
+
+    const availableTrains = [...results.values()];
+
+    res.json({
+      success: true,
+      total: availableTrains.length,
+      message: availableTrains.length
+        ? "Available seats found"
+        : "No available seats found",
+      availableTrains
     });
 
   } catch (error) {
-    res.status(500).json({
+    console.error("SEARCH ERROR:", error.message);
+
+    if (error.status === 401) {
+      return res.status(401).json({
+        success: false,
+        message: "Railway login expired. Please login again."
+      });
+    }
+
+    res.status(502).json({
       success: false,
-      message: "Train search failed"
+      message: "Live Railway search failed. Please try again.",
+      errorCode: error.status || "NETWORK_ERROR"
     });
   }
 });
