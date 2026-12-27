@@ -7,13 +7,16 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors({
-  origin: process.env.FRONTEND_URL || "https://find-available-ticket.onrender.com",
+  origin: process.env.FRONTEND_URL ||
+    "https://find-available-ticket.onrender.com",
   credentials: true
 }));
+
 app.use(express.json());
 
 const sessions = new Map();
 
+// HOME
 app.get("/", (req, res) => {
   res.json({
     success: true,
@@ -22,6 +25,7 @@ app.get("/", (req, res) => {
   });
 });
 
+// API STATUS
 app.get("/api/status", (req, res) => {
   res.json({
     success: true,
@@ -29,7 +33,7 @@ app.get("/api/status", (req, res) => {
   });
 });
 
-// Railway account login
+// RAILWAY LOGIN
 app.post("/api/login", async (req, res) => {
   try {
     const { mobile_number, password } = req.body;
@@ -49,7 +53,10 @@ app.post("/api/login", async (req, res) => {
           "Content-Type": "application/json",
           "Accept": "application/json"
         },
-        body: JSON.stringify({ mobile_number, password })
+        body: JSON.stringify({
+          mobile_number,
+          password
+        })
       }
     );
 
@@ -58,8 +65,7 @@ app.post("/api/login", async (req, res) => {
     if (!response.ok) {
       return res.status(response.status).json({
         success: false,
-        message: "Railway login failed",
-        details: data.message || "Authentication error"
+        message: "Railway login failed"
       });
     }
 
@@ -71,33 +77,82 @@ app.post("/api/login", async (req, res) => {
     if (!token) {
       return res.status(502).json({
         success: false,
-        message: "Login response received but token format needs verification"
+        message: "Railway token not found"
       });
     }
 
     const sessionId = crypto.randomUUID();
-    sessions.set(sessionId, token);
 
-    res.cookie("fat_session", sessionId, {
-      httpOnly: true,
-      secure: true,
-      sameSite: "none",
-      maxAge: 3600000
+    sessions.set(sessionId, {
+      token,
+      createdAt: Date.now()
     });
 
     res.json({
       success: true,
-      message: "Railway account connected"
+      message: "Railway account connected",
+      sessionId
     });
 
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: "Railway API connection error"
+      message: "Railway connection error"
     });
   }
 });
 
+// TRAIN SEARCH
+app.post("/api/search", async (req, res) => {
+  try {
+    const {
+      from,
+      to,
+      date,
+      seatClass
+    } = req.body;
+
+    if (!from || !to || !date) {
+      return res.status(400).json({
+        success: false,
+        message: "From, To and Date are required"
+      });
+    }
+
+    if (from.trim().toLowerCase() ===
+        to.trim().toLowerCase()) {
+      return res.status(400).json({
+        success: false,
+        message: "Departure and destination must be different"
+      });
+    }
+
+    // Live railway availability integration
+    // is not configured yet.
+
+    return res.status(503).json({
+      success: false,
+      message: "Live seat availability is not configured",
+      search: {
+        from,
+        to,
+        date,
+        seatClass: seatClass || "Any Class"
+      },
+      availableTrains: []
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Train search failed"
+    });
+  }
+});
+
+// SERVER
 app.listen(PORT, "0.0.0.0", () => {
-  console.log("Find Available Ticket backend running");
+  console.log(
+    "Find Available Ticket backend running on port " + PORT
+  );
 });
