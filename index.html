@@ -27,7 +27,7 @@ button:disabled{opacity:.6}
 .result{margin-top:18px}
 .train{padding:15px;border:1px solid #e0e6ef;border-radius:12px;margin-top:12px;background:#fff}
 .train h3{font-size:16px;color:#102b50;margin-bottom:10px}
-.train p{font-size:13px;line-height:1.8;color:#46546a}
+.train p{font-size:13px;line-height:1.8;color:#46546a;white-space:pre-line}
 .count{font-size:20px;font-weight:bold;color:#16834b}
 .error{color:#d33}
 .success{color:#16834b}
@@ -58,7 +58,7 @@ footer{text-align:center;padding:25px;color:#8993a3;font-size:12px}
 <button id="loginBtn" type="submit">CONNECT RAILWAY ACCOUNT</button>
 </form>
 
-<p class="note">Your password is sent to the backend for authentication. Never share it with anyone.</p>
+<p class="note">Your credentials are sent to the backend for authentication. Never share them.</p>
 </section>
 
 <section class="card hidden" id="accountCard">
@@ -103,58 +103,68 @@ footer{text-align:center;padding:25px;color:#8993a3;font-size:12px}
 <footer>© 2026 Find Available Ticket</footer>
 
 <script>
-const API_URL = "https://find-available-ticket-api.onrender.com";
+const API_URL="https://find-available-ticket-api.onrender.com";
+const $=id=>document.getElementById(id);
 
-const $ = id => document.getElementById(id);
+let sessionId=localStorage.getItem("fat_session_id")||"";
 
-const loginCard = $("loginCard");
-const accountCard = $("accountCard");
-const result = $("result");
-const message = $("message");
+function headers(){
+return {
+"Content-Type":"application/json",
+...(sessionId?{"x-session-id":sessionId}:{})
+};
+}
 
-const today = new Date();
-$("date").min = [
+async function api(path,options={}){
+const response=await fetch(API_URL+path,{
+...options,
+headers:{
+...headers(),
+...(options.headers||{})
+}
+});
+
+const data=await response.json().catch(()=>({}));
+
+if(!response.ok){
+throw new Error(data.message||"Request failed");
+}
+return data;
+}
+
+const today=new Date();
+$("date").min=[
 today.getFullYear(),
 String(today.getMonth()+1).padStart(2,"0"),
 String(today.getDate()).padStart(2,"0")
 ].join("-");
 
-async function api(path, options={}) {
-const response = await fetch(API_URL + path, {
-...options,
-credentials:"include",
-headers:{
-"Content-Type":"application/json",
-...(options.headers || {})
-}
-});
-
-const data = await response.json().catch(()=>({}));
-if(!response.ok) {
-throw new Error(data.message || "Request failed");
-}
-return data;
+function showLoginState(loggedIn){
+$("loginCard").classList.toggle("hidden",loggedIn);
+$("accountCard").classList.toggle("hidden",!loggedIn);
 }
 
 async function checkAPI(){
 try{
-const data = await api("/api/status");
-$("apiStatus").textContent = "● Server Connected";
+await api("/api/status");
+$("apiStatus").textContent="● Server Connected";
 $("apiStatus").style.color="#4ade80";
 
-const session = await api("/api/session");
-showLoginState(session.loggedIn);
+if(sessionId){
+const session=await api("/api/session");
+if(!session.success){
+sessionId="";
+localStorage.removeItem("fat_session_id");
+}
+}
+showLoginState(!!sessionId);
 
 }catch(error){
 $("apiStatus").textContent="● Server Offline";
 $("apiStatus").style.color="#ff7777";
-message.textContent="Unable to connect to server.";
+showLoginState(false);
+$("message").textContent="Unable to connect to server.";
 }
-}
-
-function showLoginState(loggedIn){
-loginCard.classList.toggle("hidden",loggedIn);
-accountCard.classList.toggle("hidden",!loggedIn);
 }
 
 $("loginForm").addEventListener("submit",async e=>{
@@ -173,12 +183,19 @@ password:$("password").value
 })
 });
 
-showLoginState(true);
+if(!data.success||!data.session_id){
+throw new Error(data.message||"Login failed");
+}
+
+sessionId=data.session_id;
+localStorage.setItem("fat_session_id",sessionId);
+
 $("password").value="";
-message.textContent=data.message;
+showLoginState(true);
+$("message").textContent="Railway account connected.";
 
 }catch(error){
-message.textContent=error.message;
+$("message").textContent=error.message;
 $("password").value="";
 }finally{
 btn.disabled=false;
@@ -189,82 +206,72 @@ btn.textContent="CONNECT RAILWAY ACCOUNT";
 $("logoutBtn").addEventListener("click",async()=>{
 try{
 await api("/api/logout",{method:"POST"});
+}catch(error){}
+
+sessionId="";
+localStorage.removeItem("fat_session_id");
 showLoginState(false);
-result.innerHTML="";
-message.textContent="Logged out successfully.";
-}catch(error){
-message.textContent=error.message;
-}
+$("result").innerHTML="";
+$("message").textContent="Logged out successfully.";
 });
 
 $("searchForm").addEventListener("submit",async e=>{
 e.preventDefault();
 
-const from=$("from").value.trim();
-const to=$("to").value.trim();
-
-if(from.toLowerCase()===to.toLowerCase()){
-message.textContent="Departure and destination must be different.";
+if(!sessionId){
+$("message").textContent="Please login first.";
 return;
 }
 
 const btn=$("searchBtn");
 btn.disabled=true;
 btn.textContent="SEARCHING...";
-
-result.innerHTML="";
-message.textContent="Checking live seat availability...";
+$("result").innerHTML="";
+$("message").textContent="Checking live seat availability...";
 
 try{
 const data=await api("/api/search",{
 method:"POST",
 body:JSON.stringify({
-from,
-to,
+from:$("from").value.trim(),
+to:$("to").value.trim(),
 date:$("date").value,
-seatClass:$("class").value
+seat_class:$("class").value
 })
 });
 
-if(!data.success) throw new Error(data.message);
+if(!data.success)throw new Error(data.message||"Search failed");
 
-if(!data.availableTrains || data.availableTrains.length===0){
-result.textContent="No available seats found.";
-message.textContent=data.message || "";
+const trains=data.availableTrains||data.trains||[];
+
+if(!trains.length){
+$("result").textContent="No available trains returned.";
+$("message").textContent="Search completed. Seat availability is not yet verified.";
 return;
 }
 
-const heading=document.createElement("h3");
-heading.textContent=`${data.total} trains with available seats`;
-result.appendChild(heading);
-
-data.availableTrains.forEach(train=>{
+trains.forEach(train=>{
 const card=document.createElement("div");
 card.className="train";
 
 const title=document.createElement("h3");
-title.textContent=train.trainName;
-
-const count=document.createElement("div");
-count.className="count";
-count.textContent=`${train.availableCount} Seats Available`;
+title.textContent=train.trainName||train.train_name||"Train";
 
 const details=document.createElement("p");
 details.textContent=
-`Class: ${train.seatClass || "N/A"}
-Departure: ${train.departureTime || "N/A"}
-Arrival: ${train.arrivalTime || "N/A"}
-Seat Numbers: ${(train.availableSeats || []).join(", ") || "N/A"}`;
+"Class: "+(train.seatClass||train.seat_class||"N/A")+
+"\nDeparture: "+(train.departureTime||"N/A")+
+"\nArrival: "+(train.arrivalTime||"N/A");
 
-card.append(title,count,details);
-result.appendChild(card);
+card.append(title,details);
+$("result").appendChild(card);
 });
 
-message.textContent="Live search completed.";
+$("message").textContent="Train search response received.";
 
 }catch(error){
-message.textContent=error.message;
-result.textContent="";
+$("message").textContent=error.message;
+$("result").innerHTML="";
 }finally{
 btn.disabled=false;
 btn.textContent="SEARCH AVAILABLE SEATS";
@@ -273,6 +280,5 @@ btn.textContent="SEARCH AVAILABLE SEATS";
 
 checkAPI();
 </script>
-
 </body>
 </html>
